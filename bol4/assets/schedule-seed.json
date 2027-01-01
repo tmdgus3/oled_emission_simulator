@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "year": 2026,
+  "title": "볼빨간 순간들",
+  "origin": {
+    "name": "서울",
+    "lat": 37.56829,
+    "lng": 126.99778,
+    "country": "대한민국"
+  },
+  "options": {
+    "tripMode": "roundtrip",
+    "aspect": "9:16",
+    "duration": 30,
+    "theme": "coral",
+    "showCaptions": true
+  },
+  "events": []
+}

@@ -1,0 +1,5 @@
+{
+  "description": "공개 배포본은 개인 방문 기록을 포함하지 않습니다. 일정은 각 사용자가 브라우저에서 직접 추가하거나 개인 백업으로 불러옵니다.",
+  "attribution": "Map and built-in cities: Natural Earth (Public Domain). Optional online city search: GeoNames via Open-Meteo (CC BY 4.0).",
+  "events": []
+}

@@ -98,7 +98,8 @@ export function validateBackup(data) {
       sourceUrl: sourceUrl(event.sourceUrl),
       verification: choice(event.verification, ['user-date', 'verified', 'draft'], '일정 확인 상태', 'draft'),
       note: text(event.note, '메모', 500, { optional: true, multiline: true }),
-      transport: choice(event.transport, ['train', 'plane', 'car', 'walk'], '이동수단', 'train'),
+      ...(event.personalNote !== undefined ? { personalNote: text(event.personalNote, '개인 메모', 500, { optional: true, multiline: true }) } : {}),
+      transport: choice(event.transport, ['train', 'plane', 'car', 'walk'], '이동수단', 'car'),
       type: choice(event.type, ['concert', 'festival', 'fanmeeting', 'other'], '행사 종류', 'concert'),
       selected: locationPending ? false : event.selected === undefined ? true : event.selected,
       ...(image ? { photo: image } : {}),
@@ -121,6 +122,7 @@ export function validateBackup(data) {
       duration: choice(options.duration, [15, 30, 45, 60, 90, 120, 180], '영상 길이', 30),
       theme: choice(options.theme, ['coral', 'night'], '영상 테마', 'coral'),
       showCaptions: options.showCaptions !== false,
+      defaultTransport: choice(options.defaultTransport, ['car', 'train', 'plane', 'walk'], '기본 이동수단', 'car'),
     },
     events,
   };

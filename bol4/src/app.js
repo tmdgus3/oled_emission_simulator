@@ -1,20 +1,24 @@
-import { createRenderer } from './recap-renderer.js';
+import { createRenderer } from './recap-renderer.js?v=20270101b';
 import { totalDistance } from './geo.js';
 import { exportVideo, getExportSupport } from './video-export.js';
-import { loadState, saveState, validateBackup } from './storage.js';
+import { loadState, saveState, validateBackup } from './storage.js?v=20270101b';
 import { loadCities, searchCities, popularCities, onlineSearchCities } from './places.js';
+
+import { reconcileCatalog, TRANSPORTS } from './catalog.js?v=20270101b';
 
 const $ = selector => document.querySelector(selector);
 const $$ = selector => [...document.querySelectorAll(selector)];
 const YEAR = 2026;
-const NEW_STATE = () => ({schemaVersion:1,year:YEAR,title:'볼빨간 순간들',origin:{name:'서울',lat:37.56829,lng:126.99778,country:'South Korea'},options:{tripMode:'roundtrip',aspect:'9:16',duration:30,theme:'coral',showCaptions:true},events:[]});
+const NEW_STATE = () => ({schemaVersion:1,year:YEAR,title:'볼빨간 순간들',origin:{name:'서울',lat:37.56829,lng:126.99778,country:'South Korea'},options:{tripMode:'roundtrip',aspect:'9:16',duration:30,theme:'coral',showCaptions:true,defaultTransport:'car'},events:[]});
 const KIND = {concert:'콘서트',festival:'페스티벌',fanmeeting:'팬미팅',other:'오프 일정'};
 const DIMENSIONS = {'9:16':[720,1280],'16:9':[1280,720],'1:1':[1080,1080]};
 const MONTHS = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
 let state=NEW_STATE(), seed=null, world=null, renderer=null, progress=0, playing=false, raf=0, playStart=0, playFrom=0;
 let previewProject=null, explicitDemo=false, toastTimer=0, saveTimer=0, saveQueue=Promise.resolve(), storageReady=true;
 let autosaveBlocked=false, pendingSaves=0, savingEvent=false;
-let editingId=null, editingLocation=null, editingPhoto='', photoPending=false, editToken=0;
+let editingId=null, editingPhoto='', photoPending=false, editToken=0;
+let catalogById=new Map(), monthFilter='all', searchFilter='', onlySelected=false, transportTarget=null;
+const TRANSPORT_NAMES={car:'자동차',train:'기차',plane:'비행기',walk:'도보'};
 let photoToken=0, importing=false;
 let placeTarget='origin', placeSearchToken=0, placeAbort=null;
 let audioFile=null, exporting=false, exportController=null, resultUrl=null, resultFile=null;
@@ -34,37 +38,55 @@ function persist(){
     saveQueue=saveQueue.catch(()=>{}).then(()=>saveState(next)).then(()=>{storageReady=true;}).catch(error=>{storageReady=false;$('#savedStatus').textContent='저장 실패';notify(error.message||'기기에 저장하지 못했어요. 기록을 백업해 주세요.');}).finally(()=>{pendingSaves--;if(storageReady&&!pendingSaves&&!saveTimer)$('#savedStatus').textContent='이 기기에 저장됨';});
   },200);
 }
-function visibleEvents(){return state.events.filter(e=>e.date.startsWith(String(state.year))).sort((a,b)=>a.date.localeCompare(b.date)||(a.createdAt||0)-(b.createdAt||0));}
+function visibleEvents(){return state.events.filter(e=>catalogById.has(e.id)&&e.date.startsWith(String(state.year))).sort((a,b)=>a.date.localeCompare(b.date)||(a.createdAt||0)-(b.createdAt||0));}
 function located(e){return !e.locationPending && Number.isFinite(e.lat) && Number.isFinite(e.lng);}
 function selectedEvents(){return visibleEvents().filter(e=>e.selected&&located(e));}
 function demoEvents(){return [
- {id:'demo-1',title:'부산에서 만난 하루',date:`${state.year}-05-16`,place:'부산 · 예시 장소',city:'부산',country:'South Korea',lat:35.097,lng:129.0081,note:'기다렸던 순간',transport:'train',type:'concert'},
- {id:'demo-2',title:'제주로 떠난 주말',date:`${state.year}-08-15`,place:'제주 · 예시 장소',city:'제주',country:'South Korea',lat:33.4996,lng:126.5312,note:'좋아하는 마음을 따라',transport:'plane',type:'festival'},
- {id:'demo-3',title:'도쿄에서의 마지막 밤',date:`${state.year}-11-21`,place:'도쿄 · 예시 장소',city:'도쿄',country:'Japan',lat:35.6762,lng:139.6503,note:'다음에 또 만나요',transport:'plane',type:'concert'}];}
-function videoEvents(events){return events.map(e=>({...e,...(e.hideVenueInVideo?{lat:Math.round(e.lat*2)/2,lng:Math.round(e.lng*2)/2,place:e.city||'방문 지역',note:''}:{}),photoImage:photoImages.get(e.photo)}));}
+ {id:'demo-1',title:'부산에서 만난 하루',date:`${state.year}-05-16`,place:'부산 · 예시 장소',city:'부산',country:'South Korea',lat:35.097,lng:129.0081,note:'기다렸던 순간',transport:'car',type:'concert'},
+ {id:'demo-2',title:'제주로 떠난 주말',date:`${state.year}-08-15`,place:'제주 · 예시 장소',city:'제주',country:'South Korea',lat:33.4996,lng:126.5312,note:'좋아하는 마음을 따라',transport:'car',type:'festival'},
+ {id:'demo-3',title:'도쿄에서의 마지막 밤',date:`${state.year}-11-21`,place:'도쿄 · 예시 장소',city:'도쿄',country:'Japan',lat:35.6762,lng:139.6503,note:'다음에 또 만나요',transport:'car',type:'concert'}];}
+function videoEvents(events){return events.map(e=>({...e,note:e.personalNote||e.note||'',...(e.hideVenueInVideo?{lat:Math.round(e.lat*2)/2,lng:Math.round(e.lng*2)/2,place:e.city||'방문 지역',note:''}:{}),photoImage:photoImages.get(e.photo)}));}
 function makeProject(){const own=selectedEvents();const demo=explicitDemo||own.length===0;return {year:state.year,title:state.title||'볼빨간 순간들',origin:{...state.origin},options:{...state.options},demo,events:videoEvents(demo?demoEvents():own)};}
 function updateYearOptions(){const years=new Set([YEAR-2,YEAR-1,YEAR,YEAR+1,state.year,...state.events.map(e=>Number(e.date.slice(0,4)))]);$('#yearSelect').replaceChildren(...[...years].sort((a,b)=>b-a).map(year=>{const n=el('option',null,String(year));n.value=year;n.selected=year===state.year;return n;}));}
 function updateSegment(id,value){$$(id+' button').forEach(button=>{const selected=button.dataset.value===value;button.classList.toggle('active',selected);button.setAttribute('aria-pressed',String(selected));});}
-function syncControls(){updateYearOptions();$('#recapTitle').value=state.title;$('#originName').textContent=state.origin.name;$('#durationSelect').value=String(state.options.duration);$('#showCaptions').checked=state.options.showCaptions!==false;updateSegment('#tripMode',state.options.tripMode);updateSegment('#aspectOptions',state.options.aspect);updateSegment('#themeOptions',state.options.theme);$('#tripHelp').textContent=state.options.tripMode==='roundtrip'?'출발지와 각 공연장을 왕복하는 여행으로 만들어요.':'출발지에서 시작해 다음 일정으로 이어져요. 마지막 자동 복귀는 없어요.';}
+function syncControls(){updateYearOptions();updateMonthOptions();const mode=state.options.defaultTransport||'car';$('#allTransportName').textContent=TRANSPORT_NAMES[mode];$('#allTransportIcon').replaceChildren(icon(mode));$('#recapTitle').value=state.title;$('#originName').textContent=state.origin.name;$('#durationSelect').value=String(state.options.duration);$('#showCaptions').checked=state.options.showCaptions!==false;updateSegment('#tripMode',state.options.tripMode);updateSegment('#aspectOptions',state.options.aspect);updateSegment('#themeOptions',state.options.theme);$('#tripHelp').textContent=state.options.tripMode==='roundtrip'?'출발지와 각 공연장을 왕복하는 여행으로 만들어요.':'출발지에서 시작해 다음 일정으로 이어져요. 마지막 자동 복귀는 없어요.';}
+function filteredEvents(){
+ const q=searchFilter.trim().toLocaleLowerCase('ko-KR').replace(/\s+/g,'');
+ return visibleEvents().filter(e=>(monthFilter==='all'||e.date.slice(5,7)===monthFilter)&&(!onlySelected||e.selected)&&(!q||[e.title,e.city,e.place,e.date,e.date.replaceAll('-',''),e.date.slice(5).replaceAll('-','')].join(' ').toLocaleLowerCase('ko-KR').replace(/\s+/g,'').includes(q)));
+}
+function updateMonthOptions(){
+ const months=[...new Set(visibleEvents().map(e=>e.date.slice(5,7)))].sort();if(!months.includes(monthFilter))monthFilter='all';
+ const all=el('option',null,'전체 월');all.value='all';$('#monthFilter').replaceChildren(all,...months.map(month=>{const option=el('option',null,Number(month)+'월');option.value=month;return option;}));$('#monthFilter').value=monthFilter;
+}
 function renderList(){
- const events=visibleEvents(), list=$('#eventList');list.replaceChildren();$('#eventCount').textContent=String(events.length);$('#emptyState').hidden=events.length>0;$('#scheduleTools').hidden=events.length===0;
- const pending=events.filter(e=>!located(e));$('#scheduleTip').hidden=pending.length===0;$('#scheduleTip').textContent=`${pending.length}개 일정은 장소 확인이 필요해요. 일정 옆 수정 버튼에서 도시나 좌표를 넣어주세요.`;
- const available=events.filter(located), selected=available.filter(e=>e.selected);$('#selectedCount').textContent=`${selected.length}개 선택${events.length-available.length?` · 위치 확인 ${events.length-available.length}개`:''}`;
- $('#selectAll').checked=available.length>0&&selected.length===available.length;$('#selectAll').indeterminate=selected.length>0&&selected.length<available.length;$('#selectAll').disabled=available.length===0;
- for(const event of events){
-  const row=el('article','event-row'+(!event.selected?' unselected':''));
-  const checkbox=el('input');checkbox.type='checkbox';checkbox.checked=Boolean(event.selected)&&located(event);checkbox.disabled=!located(event);checkbox.setAttribute('aria-label',event.title+' 영상에 포함');checkbox.addEventListener('change',()=>{event.selected=checkbox.checked;explicitDemo=false;persist();refresh();});
+ const events=visibleEvents(),shown=filteredEvents(),list=$('#eventList');list.replaceChildren();$('#eventCount').textContent=String(events.length);$('#emptyState').hidden=events.length>0;$('#scheduleTools').hidden=!events.length;$('#noFilteredEvents').hidden=!events.length||shown.length>0;
+ const pending=events.filter(e=>!located(e));$('#scheduleTip').hidden=!pending.length;$('#scheduleTip').textContent=`${pending.length}개 일정은 장소 확인 중이에요. 관리자가 위치를 등록하면 선택할 수 있어요.`;
+ const available=shown.filter(located),selected=events.filter(e=>located(e)&&e.selected);$('#selectedCount').textContent=`${selected.length}개 선택`;
+ $('#selectAll').checked=available.length>0&&available.every(e=>e.selected);$('#selectAll').indeterminate=available.some(e=>e.selected)&&!available.every(e=>e.selected);$('#selectAll').disabled=!available.length;
+ $('#selectedOnly').setAttribute('aria-pressed',String(onlySelected));$('#selectedOnly').classList.toggle('active',onlySelected);
+ for(const event of shown){
+  const row=el('article','event-row'+(event.selected?' is-selected':' unselected')+(!located(event)?' is-pending':''));
+  const label=el('label','event-choice'),checkbox=el('input');checkbox.type='checkbox';checkbox.id='select-'+event.id;checkbox.checked=Boolean(event.selected)&&located(event);checkbox.disabled=!located(event);checkbox.setAttribute('aria-label',event.title+' 영상에 포함');
+  checkbox.addEventListener('change',()=>{event.selected=checkbox.checked;explicitDemo=false;persist();refresh();document.getElementById(checkbox.id)?.focus({preventScroll:true});});
   const date=el('div','event-date',MONTHS[Number(event.date.slice(5,7))-1]);date.append(el('strong',null,event.date.slice(8,10)));
   const detail=el('div','event-detail');detail.append(el('h3',null,event.title));
-  const description=located(event)?(event.hideVenueInVideo?`${event.city||'방문 지역'} · 상세 장소 비공개`:`${event.city||event.place}${event.place&&event.place!==event.city?' · '+event.place:''}`):'장소 확인 필요 · 눌러서 입력';
-  detail.append(el('p',null,description));
-  if(event.note&&(/취소|참석 확인|행사 확인|위치 확인/.test(event.note)))detail.append(el('p','event-note',event.note));
-  const edit=el('button','icon-button event-edit');edit.type='button';edit.setAttribute('aria-label',event.title+' 수정');edit.append(icon('edit'));edit.addEventListener('click',()=>openEvent(event.id));
-  row.append(checkbox,date,detail);
-  if(event.photo){const img=el('img','event-photo');img.src=event.photo;img.alt='';img.loading='lazy';row.append(img);}
-  row.append(edit);detail.style.cursor='pointer';detail.addEventListener('click',()=>openEvent(event.id));list.append(row);
+  const description=located(event)?(event.hideVenueInVideo?`${event.city||'방문 지역'} · 상세 장소 비공개`:`${event.city||event.place}${event.place&&event.place!==event.city?' · '+event.place:''}`):'장소 확인 중';detail.append(el('p',null,description));
+  const note=catalogById.get(event.id)?.note;if(note)detail.append(el('p','event-note',note));label.append(checkbox,date,detail);
+  const transport=el('button','transport-button');transport.type='button';transport.id='transport-'+event.id;const mode=TRANSPORTS.includes(event.transport)?event.transport:'car';transport.append(icon(mode));transport.setAttribute('aria-label',`${event.title} 교통수단 ${TRANSPORT_NAMES[mode]} 변경`);transport.title=`${TRANSPORT_NAMES[mode]} · 눌러서 변경`;transport.addEventListener('click',()=>openTransport(event.id));
+  const edit=el('button','icon-button event-edit');edit.type='button';edit.setAttribute('aria-label',event.title+' 내 영상 꾸미기');edit.append(icon('edit'));edit.addEventListener('click',()=>openEvent(event.id));row.append(label,transport,edit);list.append(row);
  }
 }
+function openTransport(id){
+ if(id!=='all'&&!catalogById.has(id))return;stopPlayback();transportTarget=id;
+ const event=state.events.find(e=>e.id===id),mode=id==='all'?(state.options.defaultTransport||'car'):(event?.transport||'car');
+ $('#transportContext').textContent=id==='all'?'현재 연도 목록의 교통수단을 한 번에 바꿔요. 이후 일정별로 다시 고를 수 있어요.':event.title;
+ $$('#transportDialog [data-transport]').forEach(button=>{const on=button.dataset.transport===mode;button.setAttribute('aria-pressed',String(on));button.classList.toggle('active',on);});$('#transportDialog').showModal();
+}
+$$('#transportDialog [data-transport]').forEach(button=>button.addEventListener('click',()=>{
+ const mode=button.dataset.transport;if(!TRANSPORTS.includes(mode))return;const id=transportTarget;
+ if(id==='all'){visibleEvents().forEach(e=>{e.transport=mode;});state.options.defaultTransport=mode;}else{const event=state.events.find(e=>e.id===id);if(!event||!catalogById.has(id))return;event.transport=mode;}
+ explicitDemo=false;$('#transportDialog').close();persist();syncControls();refresh();if(id!=='all')document.getElementById('transport-'+id)?.focus({preventScroll:true});notify(`${TRANSPORT_NAMES[mode]}로 변경했어요.`);
+}));
 function updatePreview(){
  stopPlayback();previewProject=makeProject();progress=0;
  const [w,h]=DIMENSIONS[state.options.aspect];const canvas=$('#recapCanvas');if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
@@ -75,8 +97,9 @@ function updatePreview(){
  $('#statDistance').replaceChildren(document.createTextNode(Math.round(own.length?totalDistance({...previewProject,events:videoEvents(own)}):0).toLocaleString('ko-KR')+' '),el('small',null,'km'));
  $('#totalTime').textContent=formatTime(state.options.duration);$('#toggleDemo').textContent=explicitDemo?'내 기록으로 돌아가기':'예시 경로 보기';
  const allowed=mapReady&&support.supported&&(own.length>0||explicitDemo);
+ $('#mobileSelectionCount').textContent=`${own.length}개 선택`;$('#mobilePreview').disabled=!mapReady||!own.length;
  $('#exportButton').disabled=!allowed;$('#exportButton span').textContent=explicitDemo?'예시 영상 저장':'리캡 영상 저장';
- $('#exportHint').textContent=!support.supported?support.reason:!own.length&&!explicitDemo?'일정의 지도 위치를 정하고 체크하면 저장할 수 있어요.':`${support.preferred?.toUpperCase()||'영상'} · ${w} × ${h} · ${state.options.duration}초${explicitDemo?' · DEMO 표시 포함':''}`;
+ $('#exportHint').textContent=!support.supported?support.reason:!own.length&&!explicitDemo?'다녀온 일정을 체크하면 저장할 수 있어요.':`${support.preferred?.toUpperCase()||'영상'} · ${w} × ${h} · ${state.options.duration}초${explicitDemo?' · DEMO 표시 포함':''}`;
  renderFrame();
 }
 function refresh(){renderList();updatePreview();}
@@ -88,14 +111,15 @@ function togglePlayback(){if(!mapReady||exporting)return;if(playing){stopPlaybac
 function tick(now){if(!playing)return;progress=Math.min(1,playFrom+(now-playStart)/(1000*state.options.duration));renderFrame();if(progress>=1)stopPlayback();else raf=requestAnimationFrame(tick);}
 function showBootError(text){$('#bootError').hidden=false;$('#bootError').textContent=text;}
 
-function openEvent(id=null){
- stopPlayback();editToken++;photoToken++;photoPending=false;$('#saveEvent').disabled=false;editingId=id;const event=state.events.find(e=>e.id===id);editingLocation=event&&located(event)?{name:event.city||event.place,city:event.city,country:event.country,lat:event.lat,lng:event.lng}:null;editingPhoto=event?.photo||'';
- $('#eventForm').reset();$('#eventTitle').value=event?.title||'';$('#eventDate').value=event?.date||`${state.year}-12-31`;$('#eventType').value=event?.type||'concert';$('#eventVenue').value=event?.place||'';$('#eventTransport').value=event?.transport||'train';$('#eventNote').value=event?.note||'';$('#hideVenue').checked=Boolean(event?.hideVenueInVideo);$('#eventDialogTitle').textContent=event?'일정 수정':'새로운 일정';$('#deleteEvent').hidden=!event;$('#eventError').textContent='';
- $('#eventCaption').value=event?.caption||'';$('#eventShowCaption').checked=event?.showCaption!==false;
- const source=$('#eventSource');source.replaceChildren();source.hidden=!event?.sourceUrl;if(event?.sourceUrl){source.append(document.createTextNode(event.verification==='verified'?'공개 일정 자료 · ':'확인용 참고 자료 · '));const link=el('a',null,'행사 출처 보기');link.href=event.sourceUrl;link.target='_blank';link.rel='noreferrer';source.append(link);}
- updateEventLocation();updatePhotoPreview();$('#eventDialog').showModal();
+function openEvent(id){
+ const event=state.events.find(e=>e.id===id);if(!event||!catalogById.has(id))return;
+ stopPlayback();editToken++;photoToken++;photoPending=false;$('#saveEvent').disabled=false;editingId=id;editingPhoto=event.photo||'';
+ $('#eventForm').reset();$('#eventScheduleName').textContent=event.title;$('#eventMeta').textContent=`${event.date.replaceAll('-','.')} · ${event.hideVenueInVideo?`${event.city} · 상세 장소 비공개`:(event.city||'장소 확인 중')}`;
+ $('#eventNote').value=event.personalNote||'';$('#eventError').textContent='';$('#eventCaption').value=event.caption||'';$('#eventShowCaption').checked=event.showCaption!==false;
+ const forced=catalogById.get(id).hideVenueInVideo===true;$('#hideVenue').checked=event.hideVenueInVideo===true;$('#hideVenue').disabled=forced;$('#venuePrivacyHelp').textContent=forced?'관리자가 비공개로 설정한 일정이에요. 영상에는 넓은 지역만 표시됩니다.':'영상에는 도시와 넓은 지역만 표시해요.';
+ const source=$('#eventSource');source.replaceChildren();source.hidden=!event.sourceUrl;if(event.sourceUrl){const link=el('a',null,'공개 일정 자료 보기');link.href=event.sourceUrl;link.target='_blank';link.rel='noreferrer';source.append(link);}
+ updatePhotoPreview();$('#eventDialog').showModal();
 }
-function updateEventLocation(){$('#eventLocation span').textContent=editingLocation?`${editingLocation.name} · ${editingLocation.lat.toFixed(4)}, ${editingLocation.lng.toFixed(4)}`:'도시 검색 또는 좌표 입력';}
 function updatePhotoPreview(){const target=$('#photoPreview');target.replaceChildren();if(editingPhoto){const img=new Image();img.src=editingPhoto;img.alt='선택한 일정 사진';target.append(img);}else target.append(icon('image'));$('#removePhoto').hidden=!editingPhoto;}
 async function loadPhoto(data){if(!data||photoImages.has(data))return;const image=new Image();image.src=data;await image.decode();photoImages.set(data,image);}
 async function processPhoto(file){
@@ -105,23 +129,19 @@ async function processPhoto(file){
 }
 $('#eventForm').addEventListener('submit',async event=>{
  event.preventDefault();if(photoPending||savingEvent)return;$('#eventError').textContent='';
- if(!editingLocation){$('#eventError').textContent='지도에 표시할 도시나 좌표를 선택해 주세요.';return;}
- const title=$('#eventTitle').value.trim();if(!title){$('#eventError').textContent='공연·행사 이름을 입력해 주세요.';return;}
- const prior=state.events.find(e=>e.id===editingId);const next={...prior,id:editingId||crypto.randomUUID(),title,date:$('#eventDate').value,place:$('#eventVenue').value.trim()||editingLocation.name,city:editingLocation.city||editingLocation.name,country:editingLocation.country||'',lat:editingLocation.lat,lng:editingLocation.lng,note:$('#eventNote').value.trim(),transport:$('#eventTransport').value,type:$('#eventType').value,selected:prior&&located(prior)?prior.selected:true,photo:editingPhoto,createdAt:prior?.createdAt||Date.now(),locationPending:false,verification:'user-date',hideVenueInVideo:$('#hideVenue').checked};
- next.caption=$('#eventCaption').value.trim();next.showCaption=$('#eventShowCaption').checked;
+ const prior=state.events.find(e=>e.id===editingId),catalog=catalogById.get(editingId);if(!prior||!catalog)return;
+ const next={...prior,personalNote:$('#eventNote').value.trim(),photo:editingPhoto,caption:$('#eventCaption').value.trim(),showCaption:$('#eventShowCaption').checked,hideVenueInVideo:catalog.hideVenueInVideo===true||$('#hideVenue').checked};
  const token=editToken;savingEvent=true;$('#saveEvent').disabled=true;
  try{validateBackup({...snapshot(),events:[next]});await loadPhoto(editingPhoto);}catch(error){$('#eventError').textContent=error.message;return;}finally{savingEvent=false;$('#saveEvent').disabled=false;}
  if(token!==editToken)return;
- if(prior)state.events[state.events.indexOf(prior)]=next;else state.events.push(next);
- state.year=Number(next.date.slice(0,4));explicitDemo=false;persist();syncControls();refresh();$('#eventDialog').close();notify(prior?'일정을 수정했어요.':'새로운 순간을 기록했어요.');
+ state.events[state.events.indexOf(prior)]=next;explicitDemo=false;persist();refresh();$('#eventDialog').close();notify('내 영상 설정을 저장했어요.');
 });
-$('#deleteEvent').addEventListener('click',()=>{const event=state.events.find(e=>e.id===editingId);if(!event||!confirm(`‘${event.title}’ 일정을 삭제할까요?`))return;state.events=state.events.filter(e=>e.id!==editingId);persist();refresh();$('#eventDialog').close();notify('일정을 삭제했어요.');});
 $('#choosePhoto').addEventListener('click',()=>$('#photoInput').click());
 $('#photoInput').addEventListener('change',async event=>{const file=event.target.files?.[0];event.target.value='';if(!file)return;const token=++photoToken;photoPending=true;$('#saveEvent').disabled=true;$('#eventError').textContent='사진을 준비하고 있어요.';try{const data=await processPhoto(file);if(token===photoToken){editingPhoto=data;updatePhotoPreview();$('#eventError').textContent='';}}catch(error){if(token===photoToken)$('#eventError').textContent=error.message;}finally{if(token===photoToken){photoPending=false;$('#saveEvent').disabled=false;}}});
 $('#removePhoto').addEventListener('click',()=>{photoToken++;photoPending=false;$('#saveEvent').disabled=false;$('#eventError').textContent='';editingPhoto='';updatePhotoPreview();});
 
-function openPlace(target){placeTarget=target;placeSearchToken++;placeAbort?.abort();$('#placeQuery').value='';$('#placeStatus').textContent='내장된 도시 목록에서 바로 선택할 수 있어요.';$('#placeDialogTitle').textContent=target==='origin'?'출발지 선택':'일정의 지도 위치';const current=target==='origin'?state.origin:editingLocation;$('#coordinateName').value=current?.name||'';$('#coordinateLat').value=current?.lat??'';$('#coordinateLng').value=current?.lng??'';renderPlaces(popularCities());$('#placeDialog').showModal();}
-function choosePlace(place){const target={name:place.name,city:place.city||place.name,country:place.country||'',lat:Number(place.lat),lng:Number(place.lng)};if(placeTarget==='origin'){state.origin=target;persist();syncControls();updatePreview();}else{editingLocation=target;updateEventLocation();}$('#placeDialog').close();}
+function openPlace(){placeSearchToken++;placeAbort?.abort();$('#placeQuery').value='';$('#placeStatus').textContent='내장된 도시 목록에서 바로 선택할 수 있어요.';$('#placeDialogTitle').textContent='출발지 선택';const current=state.origin;$('#coordinateName').value=current.name||'';$('#coordinateLat').value=current.lat??'';$('#coordinateLng').value=current.lng??'';renderPlaces(popularCities());$('#placeDialog').showModal();}
+function choosePlace(place){state.origin={name:place.name,city:place.city||place.name,country:place.country||'',lat:Number(place.lat),lng:Number(place.lng)};persist();syncControls();updatePreview();$('#placeDialog').close();}
 function renderPlaces(places){const list=$('#placeResults');list.replaceChildren();if(!places.length){list.append(el('p','field-help','찾는 도시가 없나요? 온라인 검색이나 좌표 입력을 이용해 주세요.'));return;}for(const place of places.slice(0,40)){const button=el('button','place-result');button.type='button';button.append(icon('pin'));const desc=el('div');desc.append(el('strong',null,place.name),el('span',null,place.country||'직접 지정'));button.append(desc,el('div','place-coordinate',`${Number(place.lat).toFixed(3)} / ${Number(place.lng).toFixed(3)}`));button.addEventListener('click',()=>choosePlace(place));list.append(button);}}
 $('#placeQuery').addEventListener('input',()=>{placeSearchToken++;placeAbort?.abort();const q=$('#placeQuery').value.trim();renderPlaces(q?searchCities(q):popularCities());$('#placeStatus').textContent=q?'내장 도시 검색 결과':'내장된 도시 목록에서 바로 선택할 수 있어요.';});
 $('#placeSearchForm').addEventListener('submit',async event=>{event.preventDefault();const query=$('#placeQuery').value.trim();if(query.length<2){$('#placeStatus').textContent='도시 이름을 두 글자 이상 입력해 주세요.';return;}const token=++placeSearchToken;placeAbort?.abort();placeAbort=new AbortController();$('#onlineSearch').disabled=true;$('#placeStatus').textContent='도시를 찾고 있어요…';try{const results=await onlineSearchCities(query,{signal:placeAbort.signal});if(token===placeSearchToken){renderPlaces(results);$('#placeStatus').textContent=`온라인 검색 결과 ${results.length}개 · GeoNames / Open-Meteo`;}}catch(error){if(token===placeSearchToken)$('#placeStatus').textContent=error.message;}finally{$('#onlineSearch').disabled=false;}});
@@ -155,22 +175,27 @@ $('#importData').addEventListener('click',()=>$('#importInput').click());
 $('#importInput').addEventListener('change',async event=>{
  const file=event.target.files?.[0];event.target.value='';if(!file||importing)return;importing=true;$('#importData').disabled=true;$('#dataError').textContent='';try{
   if(file.size>64*1024*1024)throw new Error('백업 파일은 64MB 이하로 선택해 주세요.');const imported=validateBackup(JSON.parse(await file.text()));const replaced=imported.events.filter(e=>state.events.some(x=>x.id===e.id)).length;
-  if(!confirm(`${imported.events.length}개 일정을 불러올까요? 기존 일정 ${replaced}개가 업데이트되고 나머지는 추가돼요. 제목·출발지·영상 설정도 백업 내용으로 적용해요.`))return;
+  if(!confirm(`${imported.events.length}개 기록의 개인 설정을 불러올까요? 현재 공용 스케줄에 맞춰 방문 체크·교통수단·사진·문구를 복원해요. 목록 밖 기록은 백업용으로만 보관됩니다.`))return;
   const merged=new Map(state.events.map(e=>[e.id,e]));imported.events.forEach(e=>merged.set(e.id,e));const next=validateBackup({...imported,events:[...merged.values()]});
   const imageResults=await Promise.allSettled(next.events.filter(e=>e.photo).map(e=>loadPhoto(e.photo)));if(imageResults.some(r=>r.status==='rejected'))throw new Error('백업에 읽을 수 없는 사진이 있어요. 원본 백업 파일을 확인해 주세요.');
-  const latest=new Map(state.events.map(e=>[e.id,e]));imported.events.forEach(e=>latest.set(e.id,e));state=validateBackup({...imported,events:[...latest.values()]});explicitDemo=false;autosaveBlocked=false;persist();syncControls();refresh();$('#dataDialog').close();notify(`${imported.events.length}개 일정을 불러왔어요.`);
+  const latest=new Map(state.events.map(e=>[e.id,e]));imported.events.forEach(e=>latest.set(e.id,e));const combined=reconcileCatalog(seed,[...latest.values()]);state=validateBackup({...imported,events:[...combined.events,...combined.unmatchedEvents]});explicitDemo=false;autosaveBlocked=false;persist();syncControls();refresh();$('#dataDialog').close();notify(`${imported.events.length}개 일정을 불러왔어요.`);
  }catch(error){$('#dataError').textContent=error instanceof SyntaxError?'올바른 JSON 백업 파일을 선택해 주세요.':error.message;}finally{importing=false;$('#importData').disabled=false;}
 });
 
-function setView(view){stopPlayback();$$('.main-tab').forEach(button=>{const active=button.dataset.view===view;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));});$('#recapView').hidden=view!=='recap';$('#mealView').hidden=view==='recap';$('#mobileAdd').hidden=view!=='recap';if(view!=='recap'){mealTab=view;const frame=$('#mealFrame');if(!frame.getAttribute('src'))frame.src='./jemechu/index.html';else setMealTab();}}
+function setView(view){stopPlayback();$$('.main-tab').forEach(button=>{const active=button.dataset.view===view;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));});$('#recapView').hidden=view!=='recap';$('#mealView').hidden=view==='recap';$('#mobileSummary').hidden=view!=='recap';if(view!=='recap'){mealTab=view;const frame=$('#mealFrame');if(!frame.getAttribute('src'))frame.src='./jemechu/index.html';else setMealTab();}}
 function setMealTab(){try{const doc=$('#mealFrame').contentDocument;doc?.querySelector(mealTab==='records'?'#recordTab':'#rouletteTab')?.click();}catch{}}
 $('#mealFrame').addEventListener('load',()=>{setMealTab();try{const doc=$('#mealFrame').contentDocument;const content=doc.querySelector('.app');if(content){const observer=new ResizeObserver(()=>{$('#mealFrame').style.height=Math.max(760,Math.ceil(content.getBoundingClientRect().height)+64)+'px';});observer.observe(content);}}catch{}});
 $$('.main-tab').forEach(button=>button.addEventListener('click',()=>setView(button.dataset.view)));
-$('#addEvent').addEventListener('click',()=>openEvent());$('#emptyAdd').addEventListener('click',()=>openEvent());
-$('#mobileAdd').addEventListener('click',()=>openEvent());
-$('#chooseOrigin').addEventListener('click',()=>openPlace('origin'));$('#eventLocation').addEventListener('click',()=>openPlace('event'));
-$('#yearSelect').addEventListener('change',()=>{state.year=Number($('#yearSelect').value);explicitDemo=false;persist();refresh();});
-$('#selectAll').addEventListener('change',()=>{const checked=$('#selectAll').checked;visibleEvents().filter(located).forEach(e=>e.selected=checked);explicitDemo=false;persist();refresh();});
+$('#chooseOrigin').addEventListener('click',()=>openPlace());
+$('#allTransport').addEventListener('click',()=>openTransport('all'));
+$('#scheduleQuery').addEventListener('input',()=>{searchFilter=$('#scheduleQuery').value;renderList();});
+$('#monthFilter').addEventListener('change',()=>{monthFilter=$('#monthFilter').value;renderList();});
+$('#selectedOnly').addEventListener('click',()=>{onlySelected=!onlySelected;renderList();});
+const jumpTo=selector=>$(selector).scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'start'});
+$('#mobileSettings').addEventListener('click',()=>jumpTo('.route-card'));
+$('#mobilePreview').addEventListener('click',()=>jumpTo('.preview-column'));
+$('#yearSelect').addEventListener('change',()=>{state.year=Number($('#yearSelect').value);monthFilter='all';explicitDemo=false;persist();syncControls();refresh();});
+$('#selectAll').addEventListener('change',()=>{const checked=$('#selectAll').checked;filteredEvents().filter(located).forEach(e=>e.selected=checked);explicitDemo=false;persist();refresh();});
 $('#recapTitle').addEventListener('input',()=>{state.title=$('#recapTitle').value;persist();updatePreview();});
 $('#showCaptions').addEventListener('change',()=>{state.options.showCaptions=$('#showCaptions').checked;persist();updatePreview();});
 for(const [id,key] of [['#tripMode','tripMode'],['#aspectOptions','aspect'],['#themeOptions','theme']])$$(id+' button').forEach(button=>button.addEventListener('click',()=>{state.options[key]=button.dataset.value;persist();syncControls();updatePreview();}));
@@ -187,24 +212,24 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)stopPlaybac
 window.addEventListener('beforeunload',event=>{if(exporting||!storageReady||saveTimer||pendingSaves){event.preventDefault();event.returnValue='';}});
 
 async function initialize(){
- $('#recapView').inert=true;$('#mobileAdd').disabled=true;$('#openData').disabled=true;
+ $('#recapView').inert=true;$('#mobilePreview').disabled=true;$('#openData').disabled=true;
  syncControls();renderList();
  const results=await Promise.allSettled([
   loadState(),
   fetch('./assets/world-land.geojson',{signal:AbortSignal.timeout?.(15000)}).then(r=>{if(!r.ok)throw new Error('지도 파일을 불러오지 못했어요.');return r.json();}),
   loadCities(),
-  fetch('./assets/schedule-seed.json',{signal:AbortSignal.timeout?.(15000)}).then(r=>r.ok?r.json():null),
+  fetch('./assets/schedule-seed.json',{cache:'no-cache',signal:AbortSignal.timeout?.(15000)}).then(r=>r.ok?r.json():null),
  ]);
  const [saved,map,cities,preset]=results;
- if(preset.status==='fulfilled')seed=preset.value;
  if(saved.status==='fulfilled'&&saved.value){try{state=validateBackup(saved.value);}catch(error){showBootError('저장된 기록을 읽지 못해 기존 기록을 보호하려고 자동 저장을 중지했어요. 백업 파일을 불러와 주세요. '+error.message);storageReady=false;autosaveBlocked=true;}}
  else if(saved.status==='rejected'){storageReady=false;autosaveBlocked=true;showBootError('저장된 기록을 읽지 못해 자동 저장을 중지했어요. 지금 만든 내용은 JSON으로 백업할 수 있어요. 정상 백업을 불러오면 자동 저장을 다시 시작해요.');}
- if(saved.status==='fulfilled'&&!saved.value&&seed?.events?.length){try{state=validateBackup({...NEW_STATE(),...seed});persist();}catch(error){showBootError('기본 일정 확인이 필요해요. '+error.message);}}
+ try{if(preset.status!=='fulfilled'||!preset.value)throw new Error('목록 파일을 받지 못했어요.');seed=validateBackup(preset.value);catalogById=new Map(seed.events.map(event=>[event.id,event]));}catch(error){autosaveBlocked=true;showBootError('공용 스케줄을 불러오지 못해 기존 기록을 보호하려고 자동 저장을 중지했어요. 새로고침하거나 기존 기록을 백업해 주세요. '+error.message);}
+ if(seed?.events?.length){try{const combined=reconcileCatalog(seed,state);state=validateBackup({...state,events:[...combined.events,...combined.unmatchedEvents]});if(!autosaveBlocked)persist();}catch(error){autosaveBlocked=true;showBootError('공용 일정과 개인 기록을 합치지 못했어요. 기존 기록을 백업해 주세요. '+error.message);}}
  const photos=await Promise.allSettled(state.events.filter(e=>e.photo).map(e=>loadPhoto(e.photo)));if(photos.some(r=>r.status==='rejected'))notify('일부 사진을 읽지 못했어요. 해당 일정의 사진을 다시 선택해 주세요.');
  if(cities.status==='rejected')notify('도시 목록을 불러오지 못했어요. 온라인 검색 또는 좌표 입력을 사용해 주세요.');
  if(map.status==='fulfilled'){try{world=map.value;renderer=createRenderer($('#recapCanvas'),world);mapReady=true;$('#mapLoading').hidden=true;}catch(error){showBootError(error.message);}}
  else{$('#mapLoading').textContent='지도 파일을 불러오지 못했어요. 페이지를 새로고침해 주세요.';showBootError(map.reason.message);}
  if(document.fonts?.ready)await document.fonts.ready;
- syncControls();refresh();$('#recapView').inert=false;$('#mobileAdd').disabled=false;$('#openData').disabled=false;
+ syncControls();refresh();$('#recapView').inert=false;$('#openData').disabled=false;
 }
-initialize().catch(error=>{showBootError('앱을 시작하지 못했어요. '+error.message);$('#recapView').inert=false;$('#mobileAdd').disabled=false;$('#openData').disabled=false;});
+initialize().catch(error=>{autosaveBlocked=true;showBootError('앱을 시작하지 못했어요. '+error.message);$('#recapView').inert=false;$('#openData').disabled=false;});

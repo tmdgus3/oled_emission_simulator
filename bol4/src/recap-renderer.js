@@ -196,7 +196,7 @@ function prepareLegs(project) {
     const from = { ...leg.from, lng: unwrapLongitude(leg.from.lng, reference) };
     const to = { ...leg.to, lng: unwrapLongitude(leg.to.lng, from.lng) };
     reference = to.lng;
-    return { ...leg, from, to };
+    return { ...leg, from, to, transport: transportMode(leg.event?.transport) };
   });
 }
 function overviewCamera(legs, rect, origin) {
@@ -244,17 +244,52 @@ function traceRoute(ctx, points) {
   ctx.beginPath(); let previous;
   for (const p of points) { if (!previous || Math.abs(p.x-previous.x)>3000) ctx.moveTo(p.x,p.y); else ctx.lineTo(p.x,p.y); previous=p; }
 }
+function transportMode(value) {
+  const mode=String(value||'').trim().toLowerCase();
+  if(['plane','flight','비행기'].includes(mode))return 'plane';
+  if(['train','기차'].includes(mode))return 'train';
+  if(['walk','walking','foot','shoe','도보','걷기'].includes(mode))return 'walk';
+  return 'car';
+}
+
+// All four icons face right before rotating to follow the route. Shapes are
+// drawn directly so preview and video export use the same portable artwork.
 function vehicle(ctx, x, y, angle, transport, size, palette) {
-  ctx.save(); ctx.translate(x,y); ctx.rotate(angle); ctx.scale(size,size);
-  ctx.shadowColor='rgba(31,42,47,.25)'; ctx.shadowBlur=10; ctx.shadowOffsetY=3;
-  ctx.fillStyle=palette.accent; ctx.strokeStyle=palette.card; ctx.lineWidth=2;
-  if (transport === 'plane' || transport === 'flight' || transport === '비행기') {
+  ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.scale(size,size);
+  ctx.lineJoin='round';ctx.lineCap='round';
+  ctx.fillStyle=palette.accent;ctx.strokeStyle=palette.card;ctx.lineWidth=2;
+  const shadow=()=>{ctx.shadowColor='rgba(31,42,47,.25)';ctx.shadowBlur=10;ctx.shadowOffsetY=3;};
+  if(transport==='plane'){
+    shadow();
     ctx.beginPath();ctx.moveTo(20,0);ctx.lineTo(1,-5);ctx.lineTo(-8,-18);ctx.lineTo(-14,-18);ctx.lineTo(-8,-3);ctx.lineTo(-20,-6);ctx.lineTo(-23,-2);ctx.lineTo(-13,1);ctx.lineTo(-23,5);ctx.lineTo(-20,9);ctx.lineTo(-7,5);ctx.lineTo(-13,19);ctx.lineTo(-7,19);ctx.lineTo(2,6);ctx.closePath();ctx.fill();ctx.stroke();
-  } else {
-    rounded(ctx,-20,-13,40,26,8);ctx.fill();ctx.stroke();ctx.shadowColor='transparent';
-    ctx.fillStyle=palette.card;rounded(ctx,-5,-8,17,16,3);ctx.fill();
-    ctx.fillStyle=palette.accent;ctx.fillRect(1,-8,3,16);
-    if(transport==='train'||transport==='기차'){ctx.strokeStyle=palette.accent;ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(-14,-19);ctx.lineTo(14,-19);ctx.moveTo(-14,19);ctx.lineTo(14,19);ctx.stroke();}
+  }else if(transport==='train'){
+    // Rails and sleepers distinguish the long carriage from the road vehicle.
+    ctx.strokeStyle=palette.ink;ctx.lineWidth=1.8;ctx.beginPath();
+    ctx.moveTo(-28,-17);ctx.lineTo(28,-17);ctx.moveTo(-28,17);ctx.lineTo(28,17);
+    for(let sx=-24;sx<=24;sx+=12){ctx.moveTo(sx,-20);ctx.lineTo(sx,20);}ctx.stroke();
+    shadow();ctx.strokeStyle=palette.card;ctx.lineWidth=2;
+    rounded(ctx,-25,-12,50,24,10);ctx.fill();ctx.stroke();ctx.shadowColor='transparent';
+    ctx.fillStyle=palette.card;
+    rounded(ctx,-18,-7,10,14,2);ctx.fill();rounded(ctx,-4,-7,10,14,2);ctx.fill();
+    ctx.beginPath();ctx.moveTo(12,-8);ctx.lineTo(18,-6);ctx.quadraticCurveTo(23,0,18,6);ctx.lineTo(12,8);ctx.closePath();ctx.fill();
+  }else if(transport==='walk'){
+    // A high heel collar, three laces and a contrasting sole read as a sneaker.
+    shadow();ctx.beginPath();ctx.moveTo(-21,8);ctx.lineTo(-19,-11);ctx.lineTo(-11,-13);
+    ctx.lineTo(-5,-4);ctx.lineTo(4,1);ctx.lineTo(18,4);ctx.quadraticCurveTo(24,6,23,12);
+    ctx.lineTo(-22,12);ctx.closePath();ctx.fill();ctx.stroke();ctx.shadowColor='transparent';
+    ctx.fillStyle=palette.card;ctx.beginPath();ctx.moveTo(-17,-9);ctx.lineTo(-12,-10);ctx.lineTo(-8,-5);ctx.lineTo(-17,-3);ctx.closePath();ctx.fill();
+    ctx.strokeStyle=palette.card;ctx.lineWidth=2.2;ctx.beginPath();
+    ctx.moveTo(-7,-2);ctx.lineTo(-10,3);ctx.moveTo(-2,0);ctx.lineTo(-5,5);ctx.moveTo(3,2);ctx.lineTo(0,7);ctx.stroke();
+    ctx.strokeStyle=palette.accentDark;ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(-22,9);
+    ctx.quadraticCurveTo(0,13,23,10);ctx.lineTo(23,15);ctx.quadraticCurveTo(0,17,-23,14);ctx.closePath();ctx.fill();ctx.stroke();
+  }else{
+    // Four dark tyres and separate front/rear glazing make the default a car.
+    ctx.fillStyle=palette.ink;
+    for(const tx of [-15,8])for(const ty of [-17,10]){rounded(ctx,tx,ty,8,7,2);ctx.fill();}
+    shadow();ctx.fillStyle=palette.accent;rounded(ctx,-22,-12,44,24,8);ctx.fill();ctx.stroke();ctx.shadowColor='transparent';
+    ctx.fillStyle=palette.card;rounded(ctx,-15,-7,8,14,2);ctx.fill();
+    ctx.beginPath();ctx.moveTo(5,-8);ctx.lineTo(13,-6);ctx.lineTo(15,6);ctx.lineTo(5,8);ctx.closePath();ctx.fill();
+    ctx.strokeStyle=palette.card;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(18,-7);ctx.lineTo(20,-5);ctx.moveTo(18,7);ctx.lineTo(20,5);ctx.stroke();
   }
   ctx.restore();
 }

@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self' https://geocoding-api.open-meteo.com; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ee5c61">
+  <meta name="description" content="다녀온 볼빨간사춘기 스케줄을 고르고, 나만의 여행 리캡 영상을 만들어 보세요.">
+  <title>BOL4 — 나의 덕질 리캡</title>
+  <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="./src/styles.css">
+  <script src="./config.js"></script>
+</head>
+<body>
+  <svg class="svg-defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+    <symbol id="i-heart" viewBox="0 0 24 24"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="m8 5 11 7-11 7Z"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M5 16v5h14v-5"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 11h18m-13 4h2m4 0h2"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="m12 3 2.4 6.6L21 12l-6.6 2.4L12 21l-2.4-6.6L3 12l6.6-2.4Z"/></symbol>
+    <symbol id="i-route" viewBox="0 0 24 24"><circle cx="5" cy="5" r="2"/><circle cx="19" cy="19" r="2"/><path d="M7 5h9a4 4 0 0 1 0 8H8a3 3 0 0 0 0 6h9"/></symbol>
+    <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13M9 9l12-2"/><ellipse cx="5.5" cy="18" rx="3.5" ry="3"/><ellipse cx="17.5" cy="16" rx="3.5" ry="3"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.5"/><path d="m3 17 6-6 4 4 3-3 5 5"/></symbol>
+    <symbol id="i-bowl" viewBox="0 0 24 24"><path d="M3 11h18c0 6-4 9-9 9s-9-3-9-9ZM7 7V4m5 3V2m5 5V4"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="m15 4 5 5M4 20l5-1L21 7a2.1 2.1 0 0 0-4-4L5 15ZM14 20h7"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 16v5h16v-5"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+  </defs></svg>
+
+  <header class="site-header">
+    <a href="./" class="brand" aria-label="BOL4 처음으로"><span class="brand-symbol"><svg><use href="#i-heart"/></svg></span><span>BOL4<span class="brand-divider">/</span><span class="brand-caption">my little archive</span></span></a>
+    <div class="header-actions"><span class="saved-status" id="savedStatus">이 기기에 저장</span><button type="button" class="icon-button" id="openData" aria-label="기록 백업 및 불러오기"><svg><use href="#i-download"/></svg></button></div>
+  </header>
+
+  <nav class="main-tabs" aria-label="앱 메뉴">
+    <button type="button" class="main-tab active" data-view="recap" aria-pressed="true"><svg><use href="#i-route"/></svg> 스케줄 · 리캡</button>
+    <button type="button" class="main-tab" data-view="meal" aria-pressed="false"><svg><use href="#i-bowl"/></svg> 오늘 뭐 먹지?</button>
+    <button type="button" class="main-tab" data-view="records" aria-pressed="false"><svg><use href="#i-calendar"/></svg> 졍메추 기록</button>
+  </nav>
+
+  <main id="recapView" class="page">
+    <section class="intro">
+      <div><p class="eyebrow">MY BOL4 RECAP</p><h1>올해의 볼빨간 순간들<span class="title-period">.</span></h1><p class="intro-copy">좋아하는 마음으로 다녀온 길, 하나의 영상으로.</p></div>
+      <div class="year-stamp"><span>MY YEAR</span><select id="yearSelect" aria-label="리캡 연도"></select></div>
+    </section>
+
+    <div id="bootError" class="notice error" role="alert" hidden></div>
+    <div class="studio-grid">
+      <div class="editor-column">
+        <section class="card schedule-card" aria-labelledby="scheduleTitle">
+          <div class="card-heading"><div><h2 id="scheduleTitle">내 스케줄 <span class="count-badge" id="eventCount">0</span></h2><p>일정을 추가하거나 개인 백업을 불러온 뒤 골라주세요.</p></div><button type="button" class="button add-button" id="addEvent"><svg><use href="#i-plus"/></svg> 일정 추가</button></div>
+          <p class="schedule-tip" id="scheduleTip" hidden></p>
+          <div class="schedule-tools" id="scheduleTools" hidden><label class="check-label"><input type="checkbox" id="selectAll"> 전체 선택</label><span id="selectedCount">0개 선택</span></div>
+          <div id="eventList" class="event-list"></div>
+          <div class="empty-state" id="emptyState"><div class="empty-art"><svg><use href="#i-calendar"/></svg><span>♡</span></div><h3>기억하고 싶은 날이 있나요?</h3><p>공연, 페스티벌, 팬미팅까지.<br>일정을 추가하거나 상단 백업 메뉴에서 내 기록을 불러오세요.</p><button class="text-button" id="emptyAdd" type="button">첫 번째 일정 추가</button></div>
+          <div class="schedule-footnote">선택한 일정은 이 브라우저에만 저장돼요. 사이트 링크를 공유해도 내 기록은 전달되지 않아요.</div>
+        </section>
+
+        <section class="card route-card" aria-labelledby="routeTitle">
+          <div class="card-heading compact"><h2 id="routeTitle"><svg><use href="#i-pin"/></svg> 어디서 출발했나요?</h2></div>
+          <button type="button" class="origin-button" id="chooseOrigin"><span><span class="field-hint">기본 출발지</span><strong id="originName">서울</strong></span><svg><use href="#i-edit"/></svg></button>
+          <div class="segmented" id="tripMode" aria-label="이동 방식"><button type="button" data-value="roundtrip" aria-pressed="true" class="active">매번 출발지로 복귀</button><button type="button" data-value="continuous" aria-pressed="false">다음 일정으로 이동</button></div>
+          <p class="field-help" id="tripHelp">출발지와 각 공연장을 왕복하는 여행으로 만들어요.</p>
+        </section>
+
+        <section class="card settings-card" aria-labelledby="settingsTitle">
+          <div class="card-heading compact"><h2 id="settingsTitle"><svg><use href="#i-spark"/></svg> 나만의 영상 만들기</h2></div>
+          <label class="field">영상 제목<input type="text" id="recapTitle" maxlength="44" value="볼빨간 순간들" placeholder="예: 지영이를 만나러 가는 길"></label>
+          <div class="caption-global"><label class="check-label"><input type="checkbox" id="showCaptions" checked> 스케줄 자막 표시</label><p class="field-help">기본은 스케줄 이름이에요. 일정 수정에서 나만의 문구를 넣거나, 일정별로 자막을 끌 수 있어요.</p></div>
+          <div class="settings-row"><fieldset><legend>화면 비율</legend><div class="segmented" id="aspectOptions"><button type="button" data-value="9:16" aria-pressed="true" class="active">9:16</button><button type="button" data-value="16:9" aria-pressed="false">16:9</button><button type="button" data-value="1:1" aria-pressed="false">1:1</button></div></fieldset><label class="field">영상 길이<select id="durationSelect"><option value="15">15초</option><option value="30" selected>30초</option><option value="45">45초</option><option value="60">60초</option><option value="90">90초</option><option value="120">120초</option><option value="180">180초</option></select></label></div>
+          <div class="settings-row"><fieldset><legend>지도 배경</legend><div class="theme-options" id="themeOptions"><button type="button" data-value="coral" aria-pressed="true" class="theme-chip active"><i class="theme-dot coral"></i> 화이트</button><button type="button" data-value="night" aria-pressed="false" class="theme-chip"><i class="theme-dot night"></i> 콘서트 나이트</button></div></fieldset></div>
+          <div class="audio-row"><svg><use href="#i-music"/></svg><div><strong id="audioName">배경음악</strong><p id="audioDescription">내 오디오 파일을 넣을 수 있어요.</p></div><button class="small-button" id="chooseAudio" type="button">파일 선택</button><button type="button" class="icon-button" id="removeAudio" aria-label="배경음악 제거" hidden><svg><use href="#i-close"/></svg></button><input type="file" id="audioInput" accept="audio/*" hidden></div>
+          <p class="field-help">사진·일정은 이 브라우저에 저장됩니다. 다른 기기로 옮길 때는 기록을 백업해 주세요.</p>
+        </section>
+      </div>
+
+      <aside class="preview-column" aria-label="리캡 미리보기">
+        <div class="preview-panel">
+          <div class="preview-heading"><h2>YOUR RECAP</h2><span id="previewMode" class="preview-badge">예시 미리보기</span></div>
+          <div class="canvas-stage" id="canvasStage"><div class="canvas-wrap" id="canvasWrap"><canvas id="recapCanvas" width="720" height="1280" aria-label="선택한 스케줄의 이동 경로 영상 미리보기"></canvas><button class="canvas-play" type="button" id="overlayPlay" aria-label="리캡 재생"><svg><use href="#i-play"/></svg></button><p class="map-loading" id="mapLoading">지도를 준비하고 있어요.</p></div></div>
+          <div class="player"><button type="button" class="icon-button play-button" id="playButton" aria-label="재생"><svg><use href="#i-play"/></svg></button><span class="time" id="currentTime">0:00</span><input type="range" id="timeline" aria-label="영상 재생 위치" min="0" max="1000" value="0"><span class="time" id="totalTime">0:30</span><button type="button" class="text-button restart-button" id="restartPreview">다시</button></div>
+          <div class="recap-stats"><div><strong id="statEvents">0</strong><span>다녀온 일정</span></div><div><strong id="statCities">0</strong><span>방문 도시</span></div><div><strong id="statDistance">0 <small>km</small></strong><span>직선거리 합산</span></div></div>
+          <button type="button" class="button primary export-button" id="exportButton" disabled><svg><use href="#i-download"/></svg><span>리캡 영상 저장</span></button>
+          <p class="export-hint" id="exportHint">일정을 추가하면 나만의 영상을 저장할 수 있어요.</p>
+          <button type="button" class="text-button demo-button" id="toggleDemo">예시 경로 보기</button>
+        </div>
+        <div class="little-note"><span class="note-heart">♡</span><p>그날의 설렘을 오래오래.<br><strong>Made for the moments we love.</strong></p></div>
+      </aside>
+    </div>
+    <footer class="site-footer"><span>BOL4 FAN ARCHIVE · 비공식 팬 프로젝트</span><button type="button" class="text-button" id="openHelp">사용 방법 · 데이터 안내</button></footer>
+  </main>
+
+  <main id="mealView" class="meal-container" hidden><iframe id="mealFrame" title="오늘 뭐 먹지? 메뉴 추천과 졍메추 기록" loading="lazy" allow="clipboard-write"></iframe></main>
+
+  <dialog id="eventDialog" class="modal event-modal" aria-labelledby="eventDialogTitle"><form id="eventForm">
+    <div class="modal-heading"><div><p class="eyebrow">A MOMENT TO REMEMBER</p><h2 id="eventDialogTitle">새로운 일정</h2></div><button type="button" class="icon-button" data-close="eventDialog" aria-label="닫기"><svg><use href="#i-close"/></svg></button></div>
+    <label class="field">공연·행사 이름 <span class="required">*</span><input id="eventTitle" type="text" maxlength="80" required placeholder="예: 볼빨간사춘기 단독 콘서트"></label>
+    <div class="settings-row"><label class="field">날짜 <span class="required">*</span><input id="eventDate" type="date" min="2000-01-01" max="2099-12-31" required></label><label class="field">종류<select id="eventType"><option value="concert">콘서트</option><option value="festival">페스티벌</option><option value="fanmeeting">팬미팅</option><option value="other">기타 일정</option></select></label></div>
+    <label class="field">장소 이름<input type="text" id="eventVenue" maxlength="80" placeholder="예: 올림픽홀, 무신사 개러지"></label>
+    <div class="field">지도 위치 <span class="required">*</span><button type="button" id="eventLocation" class="location-button"><svg><use href="#i-pin"/></svg><span>도시 검색 또는 좌표 입력</span></button><p class="field-help">도시를 선택하면 도시 중심을 표시해요. 공연장 좌표도 직접 넣을 수 있어요.</p></div>
+    <div class="privacy-option"><label class="check-label"><input type="checkbox" id="hideVenue"> 장소명과 정확한 위치 숨기기</label><p class="field-help">영상에는 도시명과 넓은 지역 단위의 위치만 사용하고, 해당 일정의 메모도 표시하지 않아요.</p></div>
+    <div class="settings-row"><label class="field">가는 방법<select id="eventTransport"><option value="train">기차</option><option value="plane">비행기</option><option value="car">자동차</option><option value="walk">도보</option></select></label><label class="field">짧은 메모<input type="text" id="eventNote" maxlength="60" placeholder="그날의 한마디"></label></div>
+    <div class="caption-editor"><label class="check-label"><input type="checkbox" id="eventShowCaption" checked> 이 일정의 자막 표시</label><label class="field">영상에 표시할 문구 <span class="field-hint">선택 사항</span><input type="text" id="eventCaption" maxlength="120" placeholder="비우면 공연·행사 이름을 표시해요"></label></div>
+    <div class="photo-row"><div class="photo-thumbnail" id="photoPreview"><svg><use href="#i-image"/></svg></div><div><strong>그날의 사진</strong><p>선택 사항 · JPG, PNG, WebP</p><div class="inline-actions"><button type="button" class="small-button" id="choosePhoto">사진 선택</button><button type="button" class="text-button" id="removePhoto" hidden>삭제</button></div></div><input type="file" id="photoInput" accept="image/jpeg,image/png,image/webp" hidden></div>
+    <p class="event-source" id="eventSource" hidden></p>
+    <p class="form-error" id="eventError" role="alert"></p><div class="modal-actions"><button type="button" class="button danger-text" id="deleteEvent" hidden>일정 삭제</button><button type="button" class="button secondary" data-close="eventDialog">취소</button><button type="submit" class="button primary" id="saveEvent">일정 저장</button></div>
+  </form></dialog>
+
+  <dialog id="placeDialog" class="modal place-modal" aria-labelledby="placeDialogTitle"><div class="modal-heading"><div><p class="eyebrow">WHERE TO?</p><h2 id="placeDialogTitle">지도 위치 선택</h2></div><button type="button" class="icon-button" data-close="placeDialog" aria-label="닫기"><svg><use href="#i-close"/></svg></button></div>
+    <form class="place-search" id="placeSearchForm"><label class="search-input"><svg><use href="#i-search"/></svg><input type="search" id="placeQuery" placeholder="서울, 부산, 도쿄…" aria-label="도시 검색" autocomplete="off"></label><button type="submit" class="button secondary" id="onlineSearch">온라인 검색</button></form>
+    <p class="field-help">도시 이름을 검색해 주세요. 공연장 이름은 일정의 ‘장소 이름’에 적을 수 있어요.</p><p id="placeStatus" class="field-help" role="status"></p><div id="placeResults" class="place-results"></div>
+    <details class="coordinate-details"><summary>정확한 좌표로 직접 지정</summary><div class="coordinate-fields"><label class="field">지도 표시 이름<input id="coordinateName" type="text" maxlength="80" placeholder="장소 또는 도시 이름"></label><div class="settings-row"><label class="field">위도 (−90 ~ 90)<input id="coordinateLat" type="number" min="-90" max="90" step="any" placeholder="37.5665"></label><label class="field">경도 (−180 ~ 180)<input id="coordinateLng" type="number" min="-180" max="180" step="any" placeholder="126.9780"></label></div><button type="button" class="button secondary" id="useCoordinates">이 위치 선택</button><p class="field-help">지도에서 복사한 위도·경도를 넣으면 해당 위치로 이동해요.</p></div></details>
+    <p class="data-credit">내장 도시: <a href="https://www.naturalearthdata.com/" target="_blank" rel="noreferrer">Natural Earth</a> · 온라인 검색: <a href="https://open-meteo.com/en/docs/geocoding-api" target="_blank" rel="noreferrer">GeoNames / Open-Meteo</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>)</p>
+  </dialog>
+
+  <dialog id="exportDialog" class="modal export-modal" aria-labelledby="exportDialogTitle"><div class="export-icon"><svg><use href="#i-spark"/></svg></div><p class="eyebrow">KEEP THIS MOMENT</p><h2 id="exportDialogTitle">영상을 만들고 있어요</h2><p id="exportStatus" role="status">잠시만 기다려 주세요.</p><progress id="exportProgress" value="0" max="1"></progress><p class="field-help" id="exportInstructions">영상 길이만큼 시간이 걸려요. 이 탭을 열어 두고 화면을 켜 주세요.</p><div id="exportResult" hidden><video id="resultVideo" controls playsinline></video><a id="downloadVideo" class="button primary">영상 다운로드</a><button id="shareVideo" class="button secondary" type="button" hidden>기기로 공유</button></div><button type="button" class="button secondary" id="cancelExport">만들기 취소</button></dialog>
+
+  <dialog id="dataDialog" class="modal" aria-labelledby="dataTitle"><div class="modal-heading"><h2 id="dataTitle">내 기록 보관하기</h2><button type="button" class="icon-button" data-close="dataDialog" aria-label="닫기"><svg><use href="#i-close"/></svg></button></div><p>등록한 일정·사진·선택 항목·영상 설정을 하나의 JSON 파일로 보관해요. 배경음악은 포함되지 않습니다.</p><div class="data-actions"><button type="button" class="button primary" id="backupData"><svg><use href="#i-download"/></svg> 기록 백업</button><button type="button" class="button secondary" id="importData"><svg><use href="#i-upload"/></svg> 백업 불러오기</button><input type="file" id="importInput" accept="application/json,.json" hidden></div><p class="field-help">불러오기는 현재 일정에 합쳐집니다. 같은 ID의 일정은 백업 내용으로 업데이트되며, 적용 전에 확인할 수 있어요.</p><p class="form-error" id="dataError" role="alert"></p></dialog>
+
+  <dialog id="helpDialog" class="modal help-modal" aria-labelledby="helpTitle"><div class="modal-heading"><h2 id="helpTitle">리캡 만들기</h2><button type="button" class="icon-button" data-close="helpDialog" aria-label="닫기"><svg><use href="#i-close"/></svg></button></div><ol class="help-steps"><li><strong>일정 추가</strong><p>날짜, 공연 이름, 도시를 입력하고 사진을 골라요.</p></li><li><strong>다녀온 일정 선택</strong><p>연도를 고른 뒤 영상에 넣을 일정을 체크해요.</p></li><li><strong>출발지와 분위기 설정</strong><p>왕복 또는 연속 이동, 화면 비율과 길이를 정해요.</p></li><li><strong>영상 저장</strong><p>미리보기를 확인한 뒤 영상으로 내려받아요.</p></li></ol><h3>저장과 개인정보</h3><p>일정·사진·출발지·선택 항목은 이 브라우저에만 저장됩니다. 사이트 링크를 공유해도 내 기록은 전달되지 않아요. 공개 사이트에는 개인 방문 목록을 넣지 않았으며, 미리보기는 가상의 예시 경로입니다. 브라우저 데이터를 지우면 기록이 사라질 수 있으니 개인 백업을 보관해 주세요. 백업 파일과 완성 영상을 직접 공유하면 그 안의 내용은 상대방도 볼 수 있어요.</p><p>로그인, 광고, 방문자 분석 도구를 사용하지 않습니다. 기본 도시 검색은 기기 안에서 처리합니다. ‘온라인 검색’을 누를 때만 검색어와 접속 IP가 Open-Meteo에 전달됩니다. 호스팅 제공자인 GitHub는 보안 목적으로 접속 IP를 기록할 수 있어요.</p><h3>지도와 영상</h3><p>지도는 Natural Earth 지형 자료를 이용한 이동 애니메이션입니다. 거리와 경로는 지점 사이의 직선거리 기준이며 실제 도로·철도 경로와 달라요. 도시 검색은 도시 중심 좌표이며, 정확한 공연장 좌표는 직접 입력할 수 있어요.</p><p>지원되는 브라우저에서는 MP4, 그 외에는 WebM으로 저장합니다. 모바일 환경에 따라 저장·공유 동작이 다를 수 있어요. 업로드한 음악은 저장 영상에만 들어가고, 기본 미리보기는 무음입니다.</p><h3>졍메추 기록</h3><p>첨부 앱의 공용 기록은 별도 서버 연결 후 사용할 수 있어요. 기존 사이트에 저장했던 개인 기록은 자동으로 공개하거나 이전하지 않습니다.</p><p class="data-credit">지도·내장 도시: <a href="https://www.naturalearthdata.com/about/terms-of-use/" target="_blank" rel="noreferrer">Natural Earth · Public domain</a><br>온라인 도시 검색: <a href="https://open-meteo.com/en/docs/geocoding-api" target="_blank" rel="noreferrer">GeoNames via Open-Meteo · CC BY 4.0</a><br>개인용·비상업적 팬 프로젝트. 아티스트 공식 서비스가 아닙니다.</p></dialog>
+
+  <button type="button" class="mobile-jump" id="mobileAdd" aria-label="일정 추가하기"><svg><use href="#i-plus"/></svg></button>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <noscript><p class="notice">이 앱을 사용하려면 브라우저에서 JavaScript를 허용해 주세요.</p></noscript>
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>
